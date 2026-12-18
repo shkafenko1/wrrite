@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=wrrite
+GenericName=Text Editor
+Exec=wrrite %F
+Icon=io.github.wrrite.Editor
+Terminal=false
+Categories=Utility;TextEditor;
+MimeType=text/plain;
+StartupNotify=true

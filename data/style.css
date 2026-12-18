@@ -1,0 +1,66 @@
+window.wrrite { background: transparent; }
+.wrrite .sheet { background-color: @sheet; color: @ink; }
+.wrrite .editor, .wrrite .editor text { background: transparent; color: @ink; caret-color: currentColor; }
+.wrrite .bar { background: @rail; color: @ink; min-height: 40px; }
+.wrrite .bar button, .wrrite .back {
+  background: transparent; color: inherit; border: 0; box-shadow: none;
+  padding: 0; min-height: 0; min-width: 0; border-radius: 0;
+}
+.wrrite .bar .tool { min-width: 40px; }
+.wrrite .tab { border-right: 1px solid alpha(@ink,0.08); }
+.wrrite .tab .title-button { padding: 0 5px 0 14px; font-size: 16px; font-weight: 400; }
+.wrrite .tab .close { min-width: 26px; opacity: 0; }
+.wrrite .tab.active .close, .wrrite .tab:hover .close, .wrrite .tab .close:focus-visible { opacity: 1; }
+.wrrite .tab:hover, .wrrite .bar .tool:hover, .wrrite .tab .close:hover { background: alpha(@ink,0.07); }
+.wrrite .tab.active .title-button { font-weight: 500; }
+.wrrite .tab.active { background: transparent; box-shadow: inset 0 2px @accent; }
+.wrrite .preferences, .wrrite .preferences viewport, .wrrite .preferences scrolledwindow { background: transparent; color: @ink; }
+.wrrite .search { background: @sheet; color: @ink; }
+.wrrite .search { padding: 6px; }
+.wrrite .page { padding: 0 16px; }
+.wrrite .heading { font-size: 21px; font-weight: bold; }
+.wrrite .section { margin-top: 12px; padding-bottom: 6px; font-weight: bold; color: @accent; border-bottom: 1px solid alpha(@ink,0.14); }
+.wrrite .preview { padding: 10px; background: alpha(@ink,0.05); border-radius: 6px; }
+.wrrite .theme, .wrrite .swatch {
+  padding: 0; box-shadow: none; background-image: none; border: 1px solid alpha(@ink,0.22);
+  min-width: 22px; min-height: 22px; border-radius: 4px;
+}
+.wrrite .theme { min-width: 38px; min-height: 28px; background: @paper; }
+.wrrite .theme:checked, .wrrite .swatch:checked { border-color: @accent; box-shadow: 0 0 0 1px @accent; }
+.wrrite .swatch { color: @ink; }
+.wrrite .swatch label { opacity: 0; }
+.wrrite .swatch:checked label { opacity: 1; }
+.wrrite .back { padding: 6px 0; }
+.wrrite .back:hover { color: @accent; }
+.wrrite .veil { background: rgba(0,0,0,0.28); }
+.wrrite .card {
+  background: @paper; color: @ink; padding: 18px 20px;
+  border: 1px solid alpha(@ink,0.18); border-radius: 8px;
+  box-shadow: 0 8px 26px rgba(0,0,0,0.20);
+}
+.wrrite .card .heading { font-size: 17px; font-weight: 600; }
+.wrrite .card .detail { color: alpha(@ink,0.72); font-size: 13px; }
+.wrrite .card viewport, .wrrite .card scrolledwindow { background: transparent; }
+.wrrite .card entry.filename, .wrrite .card entry.filename text {
+  background: transparent; color: @ink; caret-color: @ink;
+  font-family: monospace; font-size: 16px; border: 0; border-radius: 0;
+  box-shadow: none; outline: none; padding: 0;
+}
+.wrrite .card entry.filename { min-height: 36px; border-bottom: 2px solid alpha(@ink,0.24); }
+.wrrite .card entry.filename:focus-within { border-bottom-color: @accent; }
+.wrrite .card entry.filename.error { border-bottom-color: #d34b42; }
+.wrrite .card entry.filename selection { background: @accent; color: @paper; }
+.wrrite .card button {
+  background: transparent; color: @ink; font-size: 14px; font-weight: 500;
+  padding: 0 12px; min-height: 32px; min-width: 0; border: 0; border-radius: 5px;
+  box-shadow: none; text-shadow: none;
+}
+.wrrite .card button:hover { background: alpha(@ink,0.08); }
+.wrrite .card button:active { background: alpha(@ink,0.16); }
+.wrrite .card button.primary { background: @accent; color: @paper; }
+.wrrite .card button.primary:hover { background: mix(@accent,@ink,0.12); }
+.wrrite .card button.primary:active { background: mix(@accent,@ink,0.24); }
+.wrrite .card button:focus-visible { outline: 2px solid @accent; outline-offset: 2px; }
+.wrrite.dark .drawing { -gtk-icon-filter: brightness(4); }
+.wrrite .setting { padding: 3px 6px; border-radius: 4px; }
+.wrrite .setting.selected { background-color: alpha(@accent,0.10); box-shadow: inset 2px 0 @accent; }

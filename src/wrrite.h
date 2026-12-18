@@ -1,0 +1,86 @@
+#pragma once
+#include <gtk/gtk.h>
+#include <string.h>
+
+typedef struct {
+    GtkWidget *view, *page, *tab, *label;
+    GtkTextBuffer *buffer;
+    char *path, *name, *etag, *id;
+    char *saved_text;
+    int saved_chars;
+    gboolean dirty, pending, has_draft;
+    double scroll;
+    guint restore;
+} Document;
+
+typedef struct {
+    GtkApplication *app;
+    GtkWidget *window, *tabs, *strip, *stack, *find, *query, *count, *settings;
+    GtkWidget *overlay, *body, *settings_host, *settings_tab, *preferences, *shortcuts, *folder;
+    GtkWidget *veil, *gear, *shades;
+    gboolean in_settings;
+    GtkCssProvider *css;
+    GPtrArray *docs;
+    Document *current;
+    char *directory, *config, *session, *drafts, *font;
+    int width, height, size, shade, dark_shade, opacity;
+    gboolean dark, loading, first, session_error;
+    guint config_timer, idle, deadline, search_timer;
+} Editor;
+extern Editor e;
+
+static inline const char *tab_shortcut(guint key,GdkModifierType mods) {
+    if (!(mods&GDK_CONTROL_MASK) || (mods&(GDK_ALT_MASK|GDK_SUPER_MASK))) return NULL;
+    if (key!=GDK_KEY_Tab && key!=GDK_KEY_ISO_Left_Tab) return NULL;
+    return (mods&GDK_SHIFT_MASK) || key==GDK_KEY_ISO_Left_Tab ? "previous" : "next";
+}
+
+// Settings follows the documents in the strip but never enters the session.
+static inline guint adjacent_tab(const Editor *editor,gboolean forward) {
+    guint index=editor->docs->len;
+    guint count=index+(editor->settings_tab!=NULL);
+    if (!editor->in_settings) g_ptr_array_find(editor->docs,editor->current,&index);
+    return count ? (index+(forward ? 1 : count-1))%count : 0;
+}
+
+#define CONNECT(obj,signal,fn,data) g_signal_connect(obj,signal,G_CALLBACK(fn),data)
+void create_window(void);
+void register_commands(GtkApplication *app,GActionMap *map);
+void error_message(const char *text);
+GtkWidget *button(const char *icon, const char *tip, GCallback cb, void *data);
+void select_doc(Document *d);
+Document *add_doc(const char *path, const char *name, const char *text, char *etag);
+char *new_draft_name(void);
+gboolean sole_empty_draft(Document *d);
+void normalize_draft(void);
+void update_label(Document *d);
+void track_document(Document *d,const char *text);
+void mark_saved(Document *d,char *text);
+void restore_baseline(Document *d);
+void remove_doc(Document *d);
+void request_close(Document *d);
+void save_doc(Document *d, gboolean close_after);
+void choose_file(gboolean directory);
+void open_path(const char *path);
+void load_config(void);
+void save_config(void);
+void schedule_config(void);
+void flush_config(void);
+gboolean settings_key(guint key,GdkModifierType mods);
+void restore_session(void);
+void schedule_session(void);
+gboolean checkpoint(void);
+void apply_style(void);
+void show_settings(void);
+int find_matches(GtkTextBuffer *buf,const char *q,int step,int *total);
+void refresh_search(void);
+void fill_shortcuts(GtkWidget *box);
+void build_search(void);
+GtkWidget *icon_widget(const char *name);
+GtkWidget *make_tab(GtkWidget *label,gboolean shorten, GCallback open, GCallback close, void *data);
+void close_settings(void);
+void back_settings(void);
+void dismiss_card(void);
+void hide_search(void);
+void reveal_tab(GtkWidget *tab);
+void section(GtkWidget *box,const char *name);

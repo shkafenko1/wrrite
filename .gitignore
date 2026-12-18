@@ -1,0 +1,68 @@
+# Meson, Ninja and generated assets
+/build/
+/build-*/
+/_build/
+/out/
+/meson-info/
+/meson-logs/
+/meson-private/
+/build.ninja
+/.ninja_*
+/compile_commands.json
+/assets.h
+
+# Executables, libraries and compiler output
+/wrrite
+/session-test
+/ui-test
+/a.out
+*.o
+*.a
+*.so
+*.so.*
+*.d
+*.gcda
+*.gcno
+*.profraw
+/core
+/core.[0-9]*
+
+# Distributable packages and release checksums
+/packaging/
+/dist/
+*.deb
+*.rpm
+*.AppImage
+*.appimage
+*.tar.gz
+*.tar.xz
+*.tar.zst
+*.zip
+/SHA256SUMS
+
+# Keep only the screenshots used in the README
+/docs/screenshots/*
+!/docs/screenshots/editor.png
+!/docs/screenshots/search.png
+!/docs/screenshots/settings.png
+
+# Local build tools and settings
+__pycache__/
+*.py[cod]
+.venv/
+/.cache/
+/.idea/
+/.vscode/
+/.agents/
+/.codex/
+/.aws/
+.env
+.env.*
+!.env.example
+
+# Editor backups and desktop metadata
+*~
+*.swp
+*.swo
+.DS_Store
+Thumbs.db
