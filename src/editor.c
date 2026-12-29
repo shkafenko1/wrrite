@@ -85,7 +85,8 @@ static gboolean find_key(GtkEventControllerKey *keys,guint key,guint code,GdkMod
         g_action_group_activate_action(G_ACTION_GROUP(e.window),action,NULL);
         return TRUE;
     }
-    if (e.in_settings) return settings_key(key,mods);
+    if (e.active==FILES) return files_key(key,mods);
+    if (e.active==SETTINGS) return settings_key(key,mods);
     if (key==GDK_KEY_Escape && gtk_widget_get_visible(e.find)) {
         hide_find(NULL,NULL);
         return TRUE;
@@ -153,7 +154,7 @@ static gboolean reveal(void *data) {
         gtk_adjustment_set_value(v,d->scroll);
         d->scroll=0;
     }
-    if (!e.in_settings) reveal_tab(d->tab);
+    if (e.active==DOCUMENT) reveal_tab(d->tab);
     return FALSE;
 }
 
@@ -165,10 +166,9 @@ void reveal_tab(GtkWidget *tab) {
 }
 
 void select_doc(Document *d) {
-    if (e.in_settings) {
-        gtk_widget_remove_css_class(e.settings_tab,"active");
-        e.in_settings=FALSE;
-    }
+    if (e.active==SETTINGS) gtk_widget_remove_css_class(e.settings_tab,"active");
+    if (e.active==FILES) gtk_widget_remove_css_class(e.files_tab,"active");
+    e.active=DOCUMENT;
     if (e.current && e.current!=d) {
         gtk_widget_remove_css_class(e.current->tab,"active");
         if (gtk_widget_get_visible(e.find)) clear_matches(e.current);
@@ -252,6 +252,8 @@ Document *add_doc(const char *path,const char *name,const char *text,char *etag)
     d->tab=make_tab(d->label,TRUE,G_CALLBACK(activate_tab),G_CALLBACK(close_tab),d);
     if (e.settings_tab)
         gtk_box_reorder_child_after(GTK_BOX(e.tabs),e.settings_tab,d->tab);
+    if (e.files_tab)
+        gtk_box_reorder_child_after(GTK_BOX(e.tabs),e.files_tab,d->tab);
     g_ptr_array_add(e.docs,d);
     update_label(d);
     select_doc(d);
@@ -261,7 +263,7 @@ Document *add_doc(const char *path,const char *name,const char *text,char *etag)
 void remove_doc(Document *d) {
     guint i=0;
     if (!g_ptr_array_find(e.docs,d,&i)) return;
-    gboolean keep_settings=e.in_settings;
+    View keep=e.active;
     if (d->restore) g_source_remove(d->restore);
     g_ptr_array_remove_index(e.docs,i);
     normalize_draft();
@@ -269,8 +271,13 @@ void remove_doc(Document *d) {
     gtk_stack_remove(GTK_STACK(e.stack),d->page);
     gtk_box_remove(GTK_BOX(e.tabs),d->tab);
     if (!e.docs->len) add_doc(NULL,NULL,"",NULL);
-    else if (!e.current) select_doc(e.docs->pdata[i<e.docs->len ? i : i-1]);
-    if (keep_settings && !e.in_settings) show_settings();
+    else if (!e.current) {
+        Document *next=e.docs->pdata[i<e.docs->len ? i : i-1];
+        if (keep==DOCUMENT) select_doc(next);
+        else e.current=next;
+    }
+    if (keep==SETTINGS && e.active!=SETTINGS) show_settings();
+    if (keep==FILES && e.active!=FILES) show_files();
     if (checkpoint()) {
         char *draft=g_build_filename(e.drafts,d->id,NULL);
         remove(draft); g_free(draft);

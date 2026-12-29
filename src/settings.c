@@ -34,7 +34,7 @@ static void find_fonts(void) {
 GtkWidget *icon_widget(const char *name) {
     static GdkTexture *textures[sizeof icons / sizeof *icons];
     static const char *fallback[]={"list-add-symbolic","window-close-symbolic","go-previous-symbolic",
-        "weather-clear-symbolic","weather-clear-night-symbolic","emblem-system-symbolic"};
+        "weather-clear-symbolic","weather-clear-night-symbolic","emblem-system-symbolic","folder-symbolic"};
     for (unsigned i=0;icons[i].name;i++) {
         if (strcmp(icons[i].name,name)) continue;
         if (!textures[i]) {
@@ -67,7 +67,7 @@ void apply_style(void) {
     char *css=g_strdup_printf(
         "@define-color paper #%06x; @define-color sheet rgba(%d,%d,%d,%d.%02d);"
         "@define-color rail alpha(shade(@paper,%s),%d.%02d); @define-color ink %s; @define-color accent %s;"
-        ".editor, .preview {font-family:'%s',monospace; font-size:%dpx;}"
+        ".editor, .preview, .files row {font-family:'%s',monospace; font-size:%dpx;}"
         "%s"
         ".swatch.s0 {background:#%06x;} .swatch.s1 {background:#%06x;}"
         ".swatch.s2 {background:#%06x;} .swatch.s3 {background:#%06x;} .swatch.s4 {background:#%06x;}",
@@ -172,7 +172,7 @@ static void adjust(int direction,gboolean fast) {
 }
 
 gboolean settings_key(guint key,GdkModifierType mods) {
-    if (!e.in_settings || e.veil || (mods&(GDK_CONTROL_MASK|GDK_ALT_MASK|GDK_SUPER_MASK))) return FALSE;
+    if (e.active!=SETTINGS || e.veil || (mods&(GDK_CONTROL_MASK|GDK_ALT_MASK|GDK_SUPER_MASK))) return FALSE;
     if (gtk_stack_get_visible_child(GTK_STACK(e.settings))==e.shortcuts) {
         if (key==GDK_KEY_Escape) { back_settings(); return TRUE; }
         if (key==GDK_KEY_Up || key==GDK_KEY_Down) {
@@ -314,13 +314,17 @@ static gboolean page_width(GtkOverlay *host,GtkWidget *child,GtkAllocation *rect
     rect->height=gtk_widget_get_height(GTK_WIDGET(host));
     rect->x=(width-rect->width)/2;
     rect->y=0;
+    if (GTK_WIDGET(host)==e.files_host) {
+        rect->y=rect->height<320 ? 8 : 32;
+        rect->height=MAX(0,rect->height-2*rect->y);
+    }
     return TRUE;
 }
 
 void back_settings(void) {
     gboolean was_shortcuts=e.shortcuts && gtk_stack_get_visible_child(GTK_STACK(e.settings))==e.shortcuts;
     gtk_stack_set_visible_child(GTK_STACK(e.settings),e.preferences);
-    if (e.in_settings && was_shortcuts) {
+    if (e.active==SETTINGS && was_shortcuts) {
         focus_row(SHORTCUTS);
         gtk_adjustment_set_value(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(e.preferences)),saved_scroll);
     }
@@ -346,13 +350,18 @@ static void shortcuts(GtkWidget *w,void *data) {
     gtk_widget_grab_focus(back_button);
 }
 
+GtkWidget *page_host(GtkWidget *child) {
+    GtkWidget *host=gtk_overlay_new();
+    gtk_widget_add_css_class(host,"preferences");
+    gtk_overlay_add_overlay(GTK_OVERLAY(host),child);
+    CONNECT(host,"get-child-position",page_width,NULL);
+    gtk_stack_add_child(GTK_STACK(e.stack),host);
+    return host;
+}
+
 static void build_settings(void) {
     e.settings=gtk_stack_new();
-    e.settings_host=gtk_overlay_new();
-    gtk_widget_add_css_class(e.settings_host,"preferences");
-    gtk_overlay_add_overlay(GTK_OVERLAY(e.settings_host),e.settings);
-    CONNECT(e.settings_host,"get-child-position",page_width,NULL);
-    gtk_stack_add_child(GTK_STACK(e.stack),e.settings_host);
+    e.settings_host=page_host(e.settings);
     GtkWidget *box=page(&e.preferences);
     caption(box,"Settings","heading");
     section(box,"Appearance");
@@ -386,7 +395,7 @@ static void build_settings(void) {
 }
 
 static gboolean scroll_settings(void *data) {
-    if (e.in_settings) reveal_tab(e.settings_tab);
+    if (e.active==SETTINGS) reveal_tab(e.settings_tab);
     return FALSE;
 }
 
@@ -396,8 +405,9 @@ void show_settings(void) {
     if (fresh)
         e.settings_tab=make_tab(gtk_label_new("Settings"),FALSE,G_CALLBACK(activate_settings),G_CALLBACK(close_clicked),NULL);
     hide_search();
-    if (!e.in_settings) checkpoint();
-    e.in_settings=TRUE;
+    if (e.active!=SETTINGS) checkpoint();
+    if (e.files_tab) gtk_widget_remove_css_class(e.files_tab,"active");
+    e.active=SETTINGS;
     gtk_widget_remove_css_class(e.current->tab,"active");
     gtk_widget_add_css_class(e.settings_tab,"active");
     gtk_stack_set_visible_child(GTK_STACK(e.stack),e.settings_host);
@@ -409,7 +419,7 @@ void show_settings(void) {
 
 void close_settings(void) {
     flush_config();
-    if (e.in_settings) select_doc(e.current);
+    if (e.active==SETTINGS) select_doc(e.current);
     gtk_box_remove(GTK_BOX(e.tabs),e.settings_tab);
     e.settings_tab=NULL;
     back_settings();

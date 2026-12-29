@@ -64,3 +64,8 @@ window.wrrite { background: transparent; }
 .wrrite.dark .drawing { -gtk-icon-filter: brightness(4); }
 .wrrite .setting { padding: 3px 6px; border-radius: 4px; }
 .wrrite .setting.selected { background-color: alpha(@accent,0.10); box-shadow: inset 2px 0 @accent; }
+.wrrite .files { background: transparent; color: @ink; }
+.wrrite .files row { padding: 7px 8px; border-radius: 4px; }
+.wrrite .files row:hover { background: alpha(@ink,0.06); }
+.wrrite .files row:selected { background: alpha(@accent,0.12); color: @ink; box-shadow: inset 2px 0 @accent; }
+.wrrite .directory { color: @accent; padding-bottom: 5px; border-bottom: 1px solid alpha(@ink,0.14); }

@@ -7,7 +7,7 @@ GtkWidget *button(const char *icon,const char *tip,GCallback cb,void *data) {
     gtk_button_set_child(GTK_BUTTON(w),icon_widget(icon));
     gtk_widget_set_tooltip_text(w,tip);
     gtk_widget_add_css_class(w,"flat");
-    g_signal_connect(w,"clicked",cb,data);
+    if (cb) g_signal_connect(w,"clicked",cb,data);
     return w;
 }
 
@@ -20,6 +20,16 @@ static const struct { const char *name,*keys,*description,*group; } commands[]={
     {"save","<Control>s","Save file",NULL},
     {"settings","<Control>comma","Open Settings",NULL},
     {"quit","<Control>q","Quit and keep session",NULL},
+    {"files","<Control>e","Open Files","File manager"},
+    {NULL,"Up Down","Select file",NULL},
+    {NULL,"Home End","First / last file",NULL},
+    {NULL,"Return","Open selected file",NULL},
+    {NULL,"<Control>n","Create file",NULL},
+    {NULL,"<Control>d","Duplicate file",NULL},
+    {NULL,"<Control>c","Copy file",NULL},
+    {NULL,"F2","Rename file",NULL},
+    {NULL,"F5","Refresh files",NULL},
+    {NULL,"F8","Move to Trash",NULL},
     {NULL,"<Control>a","Select all","Editing"},
     {NULL,"<Control>c","Copy",NULL},
     {NULL,"<Control>v","Paste",NULL},
@@ -70,8 +80,13 @@ static void command(GSimpleAction *action,GVariant *parameter,void *data) {
         back_settings();
         return;
     }
-    if (e.in_settings) {
-        if (!strcmp(name,"close")) { close_settings(); return; }
+    if (!strcmp(name,"files")) { show_files(); return; }
+    if (e.active!=DOCUMENT) {
+        if (!strcmp(name,"close")) {
+            if (e.active==FILES) close_files();
+            else close_settings();
+            return;
+        }
         if (!strcmp(name,"save") || !strcmp(name,"find")) return;
     }
     if (!strcmp(name,"new")) add_doc(NULL,NULL,"",NULL);
@@ -86,8 +101,9 @@ static void command(GSimpleAction *action,GVariant *parameter,void *data) {
         refresh_search();
     } else {
         guint i=adjacent_tab(&e,!strcmp(name,"next"));
-        if (i==e.docs->len) show_settings();
-        else select_doc(e.docs->pdata[i]);
+        if (i<e.docs->len) select_doc(e.docs->pdata[i]);
+        else if (i==e.docs->len && e.files_tab) show_files();
+        else show_settings();
     }
 }
 static void new_tab(GtkWidget *w,void *data) { add_doc(NULL,NULL,"",NULL); }
@@ -141,6 +157,10 @@ static GtkWidget *toolbar(void) {
     gtk_widget_set_hexpand(handle,TRUE);
     gtk_widget_set_size_request(handle,32,-1);
     gtk_box_append(GTK_BOX(bar),handle);
+    GtkWidget *files=button("folder","Files (Ctrl+E)",NULL,NULL);
+    gtk_actionable_set_action_name(GTK_ACTIONABLE(files),"win.files");
+    gtk_widget_add_css_class(files,"tool");
+    gtk_box_append(GTK_BOX(bar),files);
     e.gear=button("gear","Settings (Ctrl+,)",G_CALLBACK(settings),NULL);
     gtk_widget_add_css_class(e.gear,"tool");
     gtk_box_append(GTK_BOX(bar),e.gear);
@@ -175,6 +195,7 @@ void create_window(void) {
     CONNECT(e.window,"close-request",quit,NULL);
     register_commands(e.app,G_ACTION_MAP(e.window));
     restore_session();
+    watch_directory();
 }
 
 

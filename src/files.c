@@ -1,7 +1,6 @@
 #include "wrrite.h"
 #include <stdio.h>
 
-typedef void (*Reply)(int response,void *data);
 static struct {
     Reply reply;
     void *data;
@@ -32,8 +31,9 @@ static void respond(int response) {
         error_message(error);
         g_free(error);
     }
-    if (!e.veil && e.current)
-        gtk_widget_grab_focus(e.in_settings ? e.gear : e.current->view);
+    if (!e.veil && e.active==FILES) focus_files();
+    else if (!e.veil && e.current)
+        gtk_widget_grab_focus(e.active==SETTINGS ? e.gear : e.current->view);
 }
 
 void dismiss_card(void) {
@@ -63,8 +63,8 @@ static void clear_error(GtkEditable *entry,void *data) {
     gtk_widget_remove_css_class(GTK_WIDGET(entry),"error");
 }
 
-static void dialog(const char *title,const char *description,const char *action,
-                   GtkWidget *entry,Reply reply,void *data,gboolean discard) {
+void dialog(const char *title,const char *description,const char *action,
+            GtkWidget *entry,Reply reply,void *data,DialogKind kind) {
     card.reply=reply;
     card.data=data;
     card.entry=entry;
@@ -108,12 +108,14 @@ static void dialog(const char *title,const char *description,const char *action,
     gtk_widget_set_halign(bar,GTK_ALIGN_END);
     gtk_widget_set_margin_top(bar,8);
     gtk_box_append(GTK_BOX(box),bar);
-    if (discard) action_button(bar,"Discard",GTK_RESPONSE_REJECT);
+    if (kind==DIALOG_DISCARD) action_button(bar,"Discard",GTK_RESPONSE_REJECT);
     if (action) action_button(bar,"Cancel",GTK_RESPONSE_CANCEL);
     action_button(bar,action ? action : "OK",GTK_RESPONSE_ACCEPT);
     gtk_widget_set_sensitive(e.body,FALSE);
     gtk_overlay_add_overlay(GTK_OVERLAY(e.overlay),e.veil);
-    gtk_widget_grab_focus(entry ? entry : gtk_widget_get_last_child(bar));
+    GtkWidget *focus=kind==DIALOG_TRASH ? gtk_widget_get_first_child(bar)
+                                             : gtk_widget_get_last_child(bar);
+    gtk_widget_grab_focus(entry ? entry : focus);
     if (entry) gtk_editable_select_region(GTK_EDITABLE(entry),0,-1);
 }
 
@@ -121,10 +123,10 @@ void error_message(const char *text) {
     if (e.veil) {
         if (!card.errors) card.errors=g_ptr_array_new();
         g_ptr_array_add(card.errors,g_strdup(text));
-    } else dialog("wrrite",text,NULL,NULL,NULL,NULL,FALSE);
+    } else dialog("wrrite",text,NULL,NULL,NULL,NULL,DIALOG_NORMAL);
 }
 
-static Document *lookup(const char *path) {
+Document *lookup(const char *path) {
     for (guint i=0;i<e.docs->len;i++) {
         Document *d = e.docs->pdata[i];
         if (d->path && !strcmp(path,d->path)) return d;
@@ -179,7 +181,7 @@ static void overwrite(int response,void *data) {
 
 static void confirm_replace(Save *s) {
     dialog("Replace file?","This file already exists or has changed on disk. Replace its contents?",
-           "Replace",NULL,overwrite,s,FALSE);
+           "Replace",NULL,overwrite,s,DIALOG_NORMAL);
 }
 
 static void write_doc(Save *s, gboolean force) {
@@ -240,20 +242,25 @@ static void choose_destination(int response,void *data) {
     else finish_save(data);
 }
 
-static void ask_name(Save *s) {
-    if (!e.directory) {
-        dialog("Save file","Choose where to save new files.","Choose folder",NULL,choose_destination,s,FALSE);
-        return;
-    }
+char *timestamp_name(void) {
     GDateTime *now=g_date_time_new_now_local();
     char *name=g_date_time_format(now,"%Y-%m-%d_%H-%M-%S.txt");
     g_date_time_unref(now);
+    return name;
+}
+
+static void ask_name(Save *s) {
+    if (!e.directory) {
+        dialog("Save file","Choose where to save new files.","Choose folder",NULL,choose_destination,s,DIALOG_NORMAL);
+        return;
+    }
+    char *name=timestamp_name();
     s->entry=gtk_entry_new();
     gtk_editable_set_text(GTK_EDITABLE(s->entry),name);
     gtk_editable_set_width_chars(GTK_EDITABLE(s->entry),16);
     gtk_editable_set_max_width_chars(GTK_EDITABLE(s->entry),32);
     g_free(name);
-    dialog("Save file",e.directory,"Save",s->entry,named,s,FALSE);
+    dialog("Save file",e.directory,"Save",s->entry,named,s,DIALOG_NORMAL);
 }
 
 void save_doc(Document *d,gboolean close_after) {
@@ -283,6 +290,7 @@ static void chosen(GtkNativeDialog *dialog,int response,void *data) {
         return;
     }
     g_free(e.directory); e.directory=path;
+    watch_directory();
     save_config();
     if (e.folder) gtk_button_set_label(GTK_BUTTON(e.folder),path);
     if (s) ask_name(s);
@@ -313,6 +321,6 @@ void request_close(Document *d) {
     if (sole_empty_draft(d)) return;
     if (!d->dirty) { remove_doc(d); return; }
     char *msg=g_strdup_printf("Save changes to %s?",d->name);
-    dialog("Unsaved changes",msg,"Save",NULL,close_response,d,TRUE);
+    dialog("Unsaved changes",msg,"Save",NULL,close_response,d,DIALOG_DISCARD);
     g_free(msg);
 }

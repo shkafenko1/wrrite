@@ -13,12 +13,17 @@ typedef struct {
     guint restore;
 } Document;
 
+typedef enum { DOCUMENT, FILES, SETTINGS } View;
+
 typedef struct {
     GtkApplication *app;
     GtkWidget *window, *tabs, *strip, *stack, *find, *query, *count, *settings;
     GtkWidget *overlay, *body, *settings_host, *settings_tab, *preferences, *shortcuts, *folder;
     GtkWidget *veil, *gear, *shades;
-    gboolean in_settings;
+    View active;
+    GtkWidget *files_tab, *files_host, *file_list, *directory_label, *file_status, *file_menu;
+    GFileMonitor *monitor;
+    guint refresh_timer;
     GtkCssProvider *css;
     GPtrArray *docs;
     Document *current;
@@ -35,15 +40,28 @@ static inline const char *tab_shortcut(guint key,GdkModifierType mods) {
     return (mods&GDK_SHIFT_MASK) || key==GDK_KEY_ISO_Left_Tab ? "previous" : "next";
 }
 
-// Settings follows the documents in the strip but never enters the session.
+// Documents, Files, Settings. Only documents enter the session.
 static inline guint adjacent_tab(const Editor *editor,gboolean forward) {
     guint index=editor->docs->len;
-    guint count=index+(editor->settings_tab!=NULL);
-    if (!editor->in_settings) g_ptr_array_find(editor->docs,editor->current,&index);
+    guint count=index+(editor->files_tab!=NULL)+(editor->settings_tab!=NULL);
+    if (editor->active==SETTINGS) index=count-1;
+    if (editor->active==DOCUMENT) g_ptr_array_find(editor->docs,editor->current,&index);
     return count ? (index+(forward ? 1 : count-1))%count : 0;
 }
 
 #define CONNECT(obj,signal,fn,data) g_signal_connect(obj,signal,G_CALLBACK(fn),data)
+typedef enum { DIALOG_NORMAL, DIALOG_DISCARD, DIALOG_TRASH } DialogKind;
+typedef void (*Reply)(int response,void *data);
+void dialog(const char *title,const char *description,const char *action,
+            GtkWidget *entry,Reply reply,void *data,DialogKind kind);
+Document *lookup(const char *path);
+char *timestamp_name(void);
+GtkWidget *page_host(GtkWidget *child);
+void show_files(void);
+void close_files(void);
+void focus_files(void);
+void watch_directory(void);
+gboolean files_key(guint key,GdkModifierType mods);
 void create_window(void);
 void register_commands(GtkApplication *app,GActionMap *map);
 void error_message(const char *text);

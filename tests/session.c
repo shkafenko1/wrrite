@@ -5,6 +5,8 @@
 #include <utime.h>
 
 Editor e;
+void focus_files(void) {}
+void watch_directory(void) {}
 static Document *closed;
 void remove_doc(Document *d) { closed=d; }
 void refresh_search(void) {}
@@ -159,7 +161,7 @@ int main(void) {
     assert(adjacent_tab(&e,TRUE)==1 && adjacent_tab(&e,FALSE)==1);
     e.settings_tab=(GtkWidget *)&e;
     assert(adjacent_tab(&e,FALSE)==2);
-    e.in_settings=TRUE;
+    e.active=SETTINGS;
     assert(adjacent_tab(&e,TRUE)==0 && adjacent_tab(&e,FALSE)==1);
     ok=checkpoint();
     assert(ok && !d->pending);

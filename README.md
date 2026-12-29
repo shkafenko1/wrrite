@@ -77,6 +77,22 @@ tab's name disappears when its text matches the saved file.
 
 ![A single line in doc.txt with the dark theme and a compact tab bar](docs/screenshots/editor.png)
 
+### Manage files
+
+Press **Ctrl+E** or click the folder beside Settings to open **Files**.
+It shows regular, non-hidden files in **Settings → Save directory**. Double-click
+a file or press **Enter** to open it. Right-click a row for file actions.
+
+**Ctrl+N** creates a file on disk. **Ctrl+T** still starts an unsaved draft.
+**Ctrl+D** duplicates the saved contents of a file and suggests a name such
+as `notes-copy.txt`, then `notes-copy-2.txt`. **Ctrl+C** copies the selected
+file for pasting into a desktop file manager.
+
+**F8** asks before moving a file to Trash. If the file has unsaved edits,
+wrrite keeps them in a draft. If Trash is unavailable, the file stays in
+place. The editor also watches the save directory for external renames
+and deletions.
+
 ### Find a passage
 
 Press **Ctrl+F** and type part of a word. Search ignores case and highlights
@@ -101,6 +117,11 @@ and each theme remembers its own shade.
 | --- | --- |
 | `Ctrl+T` / `Ctrl+O` | Create a draft / open a file |
 | `Ctrl+S` | Save the current document |
+| `Ctrl+E` | Open Files |
+| `↑` / `↓` / `Home` / `End` | Select a file in Files |
+| `Enter` | Open the selected file in Files |
+| `Ctrl+N` / `Ctrl+D` / `Ctrl+C` | Create / duplicate / copy a file in Files |
+| `F2` / `F5` / `F8` | Rename / refresh / move to Trash in Files |
 | `Ctrl+Tab` / `Ctrl+Shift+Tab` | Cycle forward / backward through tabs |
 | `Ctrl+F` | Find text |
 | `Enter` / `Shift+Enter` | Go to the next / previous search result |

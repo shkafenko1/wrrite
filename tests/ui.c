@@ -46,10 +46,175 @@ static int check_commands(void) {
     return 0;
 }
 
+static void enter_name(const char *name) {
+    GtkWidget *entry=find_entry(e.veil);
+    assert(entry);
+    gtk_editable_set_text(GTK_EDITABLE(entry),name);
+    g_signal_emit_by_name(entry,"activate");
+}
+
+static void drain_events(int ms) {
+    gint64 until=g_get_monotonic_time()+ms*1000;
+    do {
+        while (g_main_context_iteration(NULL,FALSE)) {}
+        g_usleep(1000);
+    } while (g_get_monotonic_time()<until);
+}
+
+static void clipboard_ready(GObject *source,GAsyncResult *result,void *data) {
+    GInputStream **stream=data;
+    *stream=gdk_clipboard_read_finish(GDK_CLIPBOARD(source),result,NULL,NULL);
+    assert(*stream);
+}
+
+static void bytes_ready(GObject *source,GAsyncResult *result,void *data) {
+    gsize length;
+    assert(g_input_stream_read_all_finish(G_INPUT_STREAM(source),result,&length,NULL));
+    *(gsize *)data=length;
+}
+
+static void check_clipboard(const char *format,const char *expected) {
+    GInputStream *stream=NULL;
+    const char *types[]={format,NULL};
+    gdk_clipboard_read_async(gtk_widget_get_clipboard(e.window),types,G_PRIORITY_DEFAULT,
+                             NULL,clipboard_ready,&stream);
+    while (!stream) g_main_context_iteration(NULL,TRUE);
+    char bytes[1024]={0};
+    gsize length=G_MAXSIZE;
+    g_input_stream_read_all_async(stream,bytes,sizeof bytes-1,G_PRIORITY_DEFAULT,NULL,bytes_ready,&length);
+    while (length==G_MAXSIZE) g_main_context_iteration(NULL,TRUE);
+    assert(length==strlen(expected) && !strcmp(bytes,expected));
+    g_object_unref(stream);
+}
+
+static void check_files(const char *dir) {
+    watch_directory();
+    command("settings");
+    command("files");
+    GtkWidget *tab=e.files_tab;
+    command("files");
+    assert(tab && tab==e.files_tab && e.active==FILES);
+    assert(gtk_widget_get_next_sibling(tab)==e.settings_tab);
+    command("next");
+    assert(e.active==SETTINGS);
+    command("previous");
+    assert(e.active==FILES);
+    command("save");
+    assert(!e.veil);
+    assert(files_key(GDK_KEY_n,GDK_CONTROL_MASK));
+    enter_name("заметка");
+    drain_events(250);
+    Document *doc=e.current;
+    assert(e.active==DOCUMENT && !strcmp(doc->name,"заметка.txt"));
+    assert(!files_key(GDK_KEY_c,GDK_CONTROL_MASK));
+    command("files");
+    assert(files_key(GDK_KEY_Return,0));
+    assert(e.active==DOCUMENT && e.current==doc);
+    gtk_text_buffer_set_text(doc->buffer,"original",-1);
+    command("save");
+    gtk_text_buffer_insert_at_cursor(doc->buffer,"!",-1);
+    command("files");
+    assert(files_key(GDK_KEY_d,GDK_CONTROL_MASK));
+    assert(!strcmp(gtk_editable_get_text(GTK_EDITABLE(find_entry(e.veil))),"заметка-copy.txt"));
+    enter_name("заметка-copy.txt");
+    g_autofree char *copy=g_build_filename(dir,"заметка-copy.txt",NULL);
+    g_autofree char *text=NULL;
+    assert(g_file_get_contents(copy,&text,NULL,NULL) && !strcmp(text,"original"));
+    assert(files_key(GDK_KEY_c,GDK_CONTROL_MASK));
+    GdkContentFormats *formats=gdk_clipboard_get_formats(gtk_widget_get_clipboard(e.window));
+    assert(gdk_content_formats_contain_mime_type(formats,"text/uri-list"));
+    assert(gdk_content_formats_contain_mime_type(formats,"x-special/gnome-copied-files"));
+    g_autofree char *uri=g_filename_to_uri(copy,NULL,NULL);
+    g_autofree char *uris=g_strconcat(uri,"\r\n",NULL);
+    g_autofree char *gnome=g_strconcat("copy\n",uri,NULL);
+    check_clipboard("text/uri-list",uris);
+    check_clipboard("x-special/gnome-copied-files",gnome);
+    command("files");
+    files_key(GDK_KEY_d,GDK_CONTROL_MASK);
+    assert(!strcmp(gtk_editable_get_text(GTK_EDITABLE(find_entry(e.veil))),"заметка-copy-2.txt"));
+    dismiss_card();
+    assert(files_key(GDK_KEY_F2,0));
+    enter_name("note.txt");
+    assert(e.veil && !strcmp(doc->name,"заметка.txt"));
+    dismiss_card();
+    files_key(GDK_KEY_F2,0);
+    enter_name("renamed.txt");
+    assert(!e.veil && doc->dirty && !strcmp(doc->name,"renamed.txt"));
+    assert(gtk_text_buffer_get_can_undo(doc->buffer));
+    assert(files_key(GDK_KEY_F8,0));
+    GtkWidget *cancel=gtk_window_get_focus(GTK_WINDOW(e.window));
+    assert(GTK_IS_BUTTON(cancel) && !strcmp(gtk_button_get_label(GTK_BUTTON(cancel)),"Cancel"));
+    dismiss_card();
+    assert(g_file_test(doc->path,G_FILE_TEST_EXISTS));
+    g_autofree char *external=g_build_filename(dir,"external.txt",NULL);
+    g_autofree char *intermediate=g_build_filename(dir,"intermediate.txt",NULL);
+    assert(rename(doc->path,intermediate)==0);
+    assert(rename(intermediate,external)==0);
+    drain_events(350);
+    assert(doc->path && !strcmp(doc->path,external) && doc->dirty);
+    command("files");
+    // Make the isolated Trash location unavailable, then retry after fixing it.
+    g_autofree char *trash=g_build_filename(dir,"Trash",NULL);
+    assert(g_file_set_contents(trash,"blocked",-1,NULL));
+    files_key(GDK_KEY_F8,0);
+    cancel=gtk_window_get_focus(GTK_WINDOW(e.window));
+    g_signal_emit_by_name(gtk_widget_get_next_sibling(cancel),"clicked");
+    assert(e.veil && doc->dirty && doc->path && g_file_test(external,G_FILE_TEST_EXISTS));
+    dismiss_card();
+    assert(remove(trash)==0);
+    files_key(GDK_KEY_F8,0);
+    cancel=gtk_window_get_focus(GTK_WINDOW(e.window));
+    g_signal_emit_by_name(gtk_widget_get_next_sibling(cancel),"clicked");
+
+    assert(!e.veil && !doc->path && doc->dirty && doc->has_draft && e.active==FILES);
+    assert(!g_file_test(external,G_FILE_TEST_EXISTS));
+    g_autofree char *session=NULL;
+    assert(g_file_get_contents(e.session,&session,NULL,NULL) && !strstr(session,"external.txt"));
+    remove_doc(doc);
+    open_path(copy);
+    drain_events(200);
+    assert(lookup(copy));
+    command("files");
+    assert(remove(copy)==0);
+    drain_events(350);
+    assert(!lookup(copy) && e.active==FILES);
+    assert(files_key(GDK_KEY_Home,0));
+    assert(files_key(GDK_KEY_End,0));
+    assert(files_key(GDK_KEY_F5,0));
+    assert(!files_key(GDK_KEY_Delete,0));
+    g_autofree char *empty=g_build_filename(dir,"empty",NULL);
+    assert(!g_mkdir_with_parents(empty,0700));
+    g_free(e.directory);
+    e.directory=g_strdup(empty);
+    watch_directory();
+    assert(gtk_widget_get_visible(e.file_status));
+    assert(!gtk_list_box_get_selected_row(GTK_LIST_BOX(e.file_list)));
+    assert(files_key(GDK_KEY_F8,0) && !e.veil);
+    g_free(e.directory);
+    e.directory=g_strdup(dir);
+    watch_directory();
+    assert(gtk_list_box_get_selected_row(GTK_LIST_BOX(e.file_list)));
+    rmdir(empty);
+    command("close");
+    assert(!e.files_tab && e.active==DOCUMENT);
+    close_settings();
+    const char *cleanup[]={"Trash/files/external.txt","Trash/info/external.txt.trashinfo",
+                           "Trash/files","Trash/info","Trash","ibus/bus","ibus"};
+    for (guint i=0;i<G_N_ELEMENTS(cleanup);i++) {
+        g_autofree char *path=g_build_filename(dir,cleanup[i],NULL);
+        remove(path);
+    }
+    g_clear_pointer(&e.directory,g_free);
+    watch_directory();
+}
+
 int main(int argc,char **argv) {
     if (argc==2 && !strcmp(argv[1],"--commands")) return check_commands();
     char *dir=g_dir_make_tmp("wrrite-ui-XXXXXX",NULL);
     assert(dir);
+    g_setenv("HOME",dir,TRUE);
+    g_setenv("GIO_USE_VFS","local",TRUE);
+    g_setenv("XDG_DATA_HOME",dir,TRUE);
     g_setenv("XDG_CONFIG_HOME",dir,TRUE);
     g_setenv("XDG_STATE_HOME",dir,TRUE);
     if (!gtk_init_check()) {
@@ -72,7 +237,7 @@ int main(int argc,char **argv) {
     command("settings");
     GtkWidget *tab=e.settings_tab;
     show_settings();
-    assert(tab && e.settings_tab==tab && e.in_settings);
+    assert(tab && e.settings_tab==tab && e.active==SETTINGS);
     GtkWidget *title=gtk_widget_get_first_child(tab);
     GtkWidget *frame=gtk_button_get_child(GTK_BUTTON(title));
     GtkWidget *label=gtk_overlay_get_child(GTK_OVERLAY(frame));
@@ -83,11 +248,11 @@ int main(int argc,char **argv) {
     int active_width,inactive_width;
     gtk_widget_measure(tab,GTK_ORIENTATION_HORIZONTAL,-1,NULL,&active_width,NULL,NULL);
     command(tab_shortcut(GDK_KEY_Tab,GDK_CONTROL_MASK));
-    assert(e.current==first && !e.in_settings);
+    assert(e.current==first && e.active!=SETTINGS);
     gtk_widget_measure(tab,GTK_ORIENTATION_HORIZONTAL,-1,NULL,&inactive_width,NULL,NULL);
     assert(active_width==inactive_width);
     command(tab_shortcut(GDK_KEY_ISO_Left_Tab,GDK_CONTROL_MASK|GDK_SHIFT_MASK));
-    assert(e.in_settings);
+    assert(e.active==SETTINGS);
     settings_key(GDK_KEY_Right,0);
     assert(e.dark && e.dark_shade==1);
     settings_key(GDK_KEY_Down,0);
@@ -118,11 +283,11 @@ int main(int argc,char **argv) {
     command("find");
     assert(!e.veil && !gtk_widget_get_visible(e.find));
     command("next");
-    assert(e.current==first && !e.in_settings);
+    assert(e.current==first && e.active!=SETTINGS);
     command("previous");
-    assert(e.in_settings);
+    assert(e.active==SETTINGS);
     command("close");
-    assert(!e.settings_tab && !e.in_settings && e.current==first);
+    assert(!e.settings_tab && e.active!=SETTINGS && e.current==first);
     gtk_text_buffer_set_text(first->buffer,"test",-1);
     command("find");
     assert(gtk_widget_get_visible(e.find));
@@ -173,6 +338,7 @@ int main(int argc,char **argv) {
     request_close(middle);
     command("new");
     assert(!strcmp(e.current->name,"new1"));
+    check_files(dir);
     gtk_window_destroy(GTK_WINDOW(e.window));
     g_object_unref(e.app);
     remove(file); remove(e.config); remove(e.session);
