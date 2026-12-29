@@ -39,7 +39,7 @@ static const struct { const char *name,*keys,*description,*group; } commands[]={
     {"find","<Control>f","Find","Search and navigation"},
     {NULL,"Return","Next match / Save file name",NULL},
     {NULL,"<Shift>Return","Previous match",NULL},
-    {NULL,"Escape","Close search or dialog",NULL},
+    {NULL,"Escape","Close search, dialog or modal window",NULL},
     {NULL,"Up <Shift>Tab","Previous setting","Settings navigation"},
     {NULL,"Down Tab","Next setting",NULL},
     {NULL,"Left Right","Change value",NULL},
@@ -55,6 +55,7 @@ void fill_shortcuts(GtkWidget *box) {
         GtkWidget *row=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,8);
         GtkWidget *label=gtk_label_new(commands[i].description);
         gtk_label_set_wrap(GTK_LABEL(label),TRUE);
+        gtk_label_set_wrap_mode(GTK_LABEL(label),PANGO_WRAP_WORD_CHAR);
         gtk_label_set_xalign(GTK_LABEL(label),0);
         gtk_widget_set_hexpand(label,TRUE);
         gtk_box_append(GTK_BOX(row),label);
@@ -77,10 +78,11 @@ static void command(GSimpleAction *action,GVariant *parameter,void *data) {
     const char *name=data;
     if (!strcmp(name,"settings")) {
         show_settings();
-        back_settings();
+        if (e.service_tabs) back_settings();
         return;
     }
     if (!strcmp(name,"files")) { show_files(); return; }
+    if (e.modal) return;
     if (e.active!=DOCUMENT) {
         if (!strcmp(name,"close")) {
             if (e.active==FILES) close_files();

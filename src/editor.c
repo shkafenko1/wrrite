@@ -79,14 +79,24 @@ static gboolean find_key(GtkEventControllerKey *keys,guint key,guint code,GdkMod
         dismiss_card();
         return TRUE;
     }
+    if (e.modal) {
+        GtkWidget *focus=gtk_window_get_focus(GTK_WINDOW(e.window));
+        if (focus && gtk_widget_get_native(focus)!=GTK_NATIVE(e.window)) return FALSE;
+        if (key==GDK_KEY_Escape) {
+            if (e.file_menu && gtk_widget_get_visible(e.file_menu))
+                gtk_popover_popdown(GTK_POPOVER(e.file_menu));
+            else close_modal();
+            return TRUE;
+        }
+    }
     // Capture before the text view or a settings control can move keyboard focus.
     const char *action=tab_shortcut(key,mods);
     if (action) {
         g_action_group_activate_action(G_ACTION_GROUP(e.window),action,NULL);
         return TRUE;
     }
-    if (e.active==FILES) return files_key(key,mods);
-    if (e.active==SETTINGS) return settings_key(key,mods);
+    if (current_view()==FILES) return files_key(key,mods);
+    if (current_view()==SETTINGS || current_view()==KEYS) return settings_key(key,mods);
     if (key==GDK_KEY_Escape && gtk_widget_get_visible(e.find)) {
         hide_find(NULL,NULL);
         return TRUE;
@@ -176,7 +186,7 @@ void select_doc(Document *d) {
     e.current=d;
     gtk_widget_add_css_class(d->tab,"active");
     gtk_stack_set_visible_child(GTK_STACK(e.stack),d->page);
-    if (!e.veil) gtk_widget_grab_focus(d->view);
+    if (!e.veil && !e.modal) gtk_widget_grab_focus(d->view);
     if (!d->restore) d->restore=g_timeout_add(40,reveal,d);
     refresh_search();
     if (!e.loading) checkpoint();

@@ -89,11 +89,11 @@ static GtkWidget *caption(GtkWidget *box,const char *name,const char *style_name
 void section(GtkWidget *box,const char *name) { caption(box,name,"section"); }
 
 typedef enum {
-    THEME, BACKGROUND, OPACITY, FONT, FONT_SIZE, WIDTH, HEIGHT, DIRECTORY, SHORTCUTS, ROW_COUNT
+    THEME, BACKGROUND, OPACITY, FONT, FONT_SIZE, WIDTH, HEIGHT, DIRECTORY, MODE, SHORTCUTS, ROW_COUNT
 } Setting;
 
 static struct { GtkWidget *line,*control; } rows[ROW_COUNT];
-static GtkWidget *themes[2], *swatches[5], *back_button;
+static GtkWidget *themes[2], *swatches[5], *modes[2];
 static Setting selected;
 static gboolean syncing;
 static double saved_scroll;
@@ -109,6 +109,7 @@ static void mark_row(Setting index) {
 static void focus_row(Setting index) {
     mark_row(index);
     GtkWidget *control=rows[index].control;
+    if (index==MODE) control=modes[e.service_tabs];
     if (index==THEME) control=themes[e.dark];
     if (index==BACKGROUND) control=swatches[shade()];
     gtk_widget_grab_focus(control);
@@ -135,7 +136,7 @@ static void row(GtkWidget *box,Setting index,const char *name,GtkWidget *control
     rows[index].control=control;
     if (name) {
         GtkWidget *label=caption(line,name,"field");
-        gtk_widget_set_size_request(label,96,-1);
+        gtk_widget_set_size_request(label,88,-1);
     }
     gtk_widget_set_hexpand(control,TRUE);
     gtk_box_append(GTK_BOX(line),control);
@@ -151,7 +152,10 @@ static void row(GtkWidget *box,Setting index,const char *name,GtkWidget *control
 
 static void adjust(int direction,gboolean fast) {
     GtkWidget *control=rows[selected].control;
-    if (selected==THEME) {
+    if (selected==MODE) {
+        gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(modes[direction>0]),TRUE);
+        focus_row(MODE);
+    } else if (selected==THEME) {
         gtk_toggle_button_set_active(GTK_TOGGLE_BUTTON(themes[direction>0]),TRUE);
         focus_row(THEME);
     } else if (selected==BACKGROUND) {
@@ -172,9 +176,15 @@ static void adjust(int direction,gboolean fast) {
 }
 
 gboolean settings_key(guint key,GdkModifierType mods) {
-    if (e.active!=SETTINGS || e.veil || (mods&(GDK_CONTROL_MASK|GDK_ALT_MASK|GDK_SUPER_MASK))) return FALSE;
-    if (gtk_stack_get_visible_child(GTK_STACK(e.settings))==e.shortcuts) {
-        if (key==GDK_KEY_Escape) { back_settings(); return TRUE; }
+    View view=current_view();
+    if ((view!=SETTINGS && view!=KEYS) || e.veil ||
+        (mods&(GDK_CONTROL_MASK|GDK_ALT_MASK|GDK_SUPER_MASK))) return FALSE;
+    if (view==KEYS || (!e.modal && e.shortcuts && gtk_stack_get_visible_child(GTK_STACK(e.settings))==e.shortcuts)) {
+        if (key==GDK_KEY_Escape) {
+            if (e.modal) close_modal();
+            else back_settings();
+            return TRUE;
+        }
         if (key==GDK_KEY_Up || key==GDK_KEY_Down) {
             GtkAdjustment *v=gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(e.shortcuts));
             gtk_adjustment_set_value(v,gtk_adjustment_get_value(v)+(key==GDK_KEY_Up ? -40 : 40));
@@ -201,7 +211,8 @@ gboolean settings_key(guint key,GdkModifierType mods) {
     case GDK_KEY_Return:
     case GDK_KEY_KP_Enter:
     case GDK_KEY_space:
-        if (selected==THEME || selected==BACKGROUND) adjust(selected==THEME && e.dark ? -1 : 1,FALSE);
+        if (selected==MODE) adjust(e.service_tabs ? -1 : 1,FALSE);
+        else if (selected==THEME || selected==BACKGROUND) adjust(selected==THEME && e.dark ? -1 : 1,FALSE);
         else if (selected==DIRECTORY || selected==SHORTCUTS || selected==FONT)
             gtk_widget_activate(rows[selected].control);
         return TRUE;
@@ -331,9 +342,10 @@ void back_settings(void) {
 }
 
 static void shortcuts(GtkWidget *w,void *data) {
+    if (current_view()!=SETTINGS || e.veil) return;
     if (!e.shortcuts) {
         GtkWidget *box=page(&e.shortcuts);
-        GtkWidget *back=back_button=gtk_button_new();
+        GtkWidget *back=e.back=gtk_button_new();
         CONNECT(back,"clicked",back_clicked,NULL);
         GtkWidget *line=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
         gtk_box_append(GTK_BOX(line),icon_widget("back"));
@@ -342,12 +354,13 @@ static void shortcuts(GtkWidget *w,void *data) {
         gtk_widget_add_css_class(back,"back");
         gtk_widget_set_halign(back,GTK_ALIGN_START);
         gtk_box_append(GTK_BOX(box),back);
-        caption(box,"Keyboard Shortcuts","heading");
+        e.page_titles[KEYS]=caption(box,"Keyboard Shortcuts","heading");
         fill_shortcuts(box);
     }
+    if (e.modal) { show_modal(KEYS); return; }
     saved_scroll=gtk_adjustment_get_value(gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(e.preferences)));
     gtk_stack_set_visible_child(GTK_STACK(e.settings),e.shortcuts);
-    gtk_widget_grab_focus(back_button);
+    gtk_widget_grab_focus(e.back);
 }
 
 GtkWidget *page_host(GtkWidget *child) {
@@ -359,11 +372,39 @@ GtkWidget *page_host(GtkWidget *child) {
     return host;
 }
 
+static void switch_mode(GtkToggleButton *toggle,void *data) {
+    if (!gtk_toggle_button_get_active(toggle)) return;
+    if (e.files_tab) close_files();
+    if (e.settings_tab) close_settings();
+    close_modals();
+    e.service_tabs=GPOINTER_TO_INT(data);
+    schedule_config();
+    if (e.veil) return;
+    show_settings();
+    focus_row(MODE);
+}
+
+static GtkWidget *mode_choices(void) {
+    GtkWidget *line=gtk_box_new(GTK_ORIENTATION_HORIZONTAL,6);
+    gtk_widget_set_halign(line,GTK_ALIGN_END);
+    for (int i=0;i<2;i++) {
+        modes[i]=gtk_toggle_button_new_with_label(i ? "Tabs" : "Modal");
+        GtkToggleButton *toggle=GTK_TOGGLE_BUTTON(modes[i]);
+        gtk_widget_add_css_class(modes[i],"service-mode");
+        if (i) gtk_toggle_button_set_group(toggle,GTK_TOGGLE_BUTTON(modes[0]));
+        gtk_toggle_button_set_active(toggle,i==e.service_tabs);
+        CONNECT(toggle,"toggled",switch_mode,GINT_TO_POINTER(i));
+        gtk_box_append(GTK_BOX(line),modes[i]);
+    }
+    return line;
+}
+
 static void build_settings(void) {
     e.settings=gtk_stack_new();
     e.settings_host=page_host(e.settings);
     GtkWidget *box=page(&e.preferences);
-    caption(box,"Settings","heading");
+    gtk_widget_add_css_class(box,"settings-page");
+    e.page_titles[SETTINGS]=caption(box,"Settings","heading");
     section(box,"Appearance");
     e.shades=choices(FALSE);
     row(box,THEME,"Theme",choices(TRUE));
@@ -389,18 +430,29 @@ static void build_settings(void) {
     gtk_label_set_max_width_chars(label,30);
     CONNECT(e.folder,"clicked",browse,NULL);
     row(box,DIRECTORY,"Save directory",e.folder);
+    section(box,"Interface");
+    row(box,MODE,"Service windows",mode_choices());
     GtkWidget *keys=gtk_button_new_with_label("Keyboard Shortcuts    →");
     CONNECT(keys,"clicked",shortcuts,NULL);
     row(box,SHORTCUTS,NULL,keys);
 }
 
 static gboolean scroll_settings(void *data) {
-    if (e.active==SETTINGS) reveal_tab(e.settings_tab);
+    if (e.settings_tab && e.active==SETTINGS) reveal_tab(e.settings_tab);
     return FALSE;
+}
+
+void focus_settings(void) {
+    focus_row(selected);
 }
 
 void show_settings(void) {
     if (!e.settings) build_settings();
+    if (!e.service_tabs) {
+        if (!modal_contains(SETTINGS)) mark_row(THEME);
+        show_modal(SETTINGS);
+        return;
+    }
     gboolean fresh=!e.settings_tab;
     if (fresh)
         e.settings_tab=make_tab(gtk_label_new("Settings"),FALSE,G_CALLBACK(activate_settings),G_CALLBACK(close_clicked),NULL);
@@ -412,7 +464,7 @@ void show_settings(void) {
     gtk_widget_add_css_class(e.settings_tab,"active");
     gtk_stack_set_visible_child(GTK_STACK(e.stack),e.settings_host);
     if (e.shortcuts && gtk_stack_get_visible_child(GTK_STACK(e.settings))==e.shortcuts)
-        gtk_widget_grab_focus(back_button);
+        gtk_widget_grab_focus(e.back);
     else focus_row(fresh ? THEME : selected);
     g_timeout_add(40,scroll_settings,NULL);
 }

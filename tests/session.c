@@ -6,6 +6,8 @@
 
 Editor e;
 void focus_files(void) {}
+void focus_settings(void) {}
+void close_modals(void) { g_assert_not_reached(); }
 void watch_directory(void) {}
 static Document *closed;
 void remove_doc(Document *d) { closed=d; }
@@ -130,7 +132,13 @@ int main(void) {
     assert(written);
     reset();
     load_config();
-    assert(e.shade==3 && e.dark && e.dark_shade==1);
+    assert(e.shade==3 && e.dark && e.dark_shade==1 && !e.service_tabs);
+    e.service_tabs=TRUE;
+    save_config();
+    e.docs=g_ptr_array_new();
+    reset();
+    load_config();
+    assert(e.service_tabs && e.shade==3 && e.dark);
     e.directory=g_strdup(dir);
     e.opacity=52; e.dark=TRUE; e.size=20;
     e.dark_shade=4;

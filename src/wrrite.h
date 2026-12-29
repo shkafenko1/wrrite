@@ -13,7 +13,7 @@ typedef struct {
     guint restore;
 } Document;
 
-typedef enum { DOCUMENT, FILES, SETTINGS } View;
+typedef enum { DOCUMENT, FILES, SETTINGS, KEYS } View;
 
 typedef struct {
     GtkApplication *app;
@@ -21,6 +21,11 @@ typedef struct {
     GtkWidget *overlay, *body, *settings_host, *settings_tab, *preferences, *shortcuts, *folder;
     GtkWidget *veil, *gear, *shades;
     View active;
+    gboolean service_tabs;
+    GtkWidget *modal, *pages, *modal_title, *modal_close, *files_box;
+    GtkWidget *page_titles[KEYS+1], *back;
+    View layers[3];
+    guint depth;
     GtkWidget *files_tab, *files_host, *file_list, *directory_label, *file_status, *file_menu;
     GFileMonitor *monitor;
     guint refresh_timer;
@@ -33,6 +38,20 @@ typedef struct {
     guint config_timer, idle, deadline, search_timer;
 } Editor;
 extern Editor e;
+
+static inline View current_view(void) {
+    return e.depth ? e.layers[e.depth-1] : e.active;
+}
+
+static inline GtkWidget *interactive_layer(void) {
+    return e.modal ? e.modal : e.body;
+}
+
+gboolean modal_contains(View view);
+void show_modal(View view);
+void close_modal(void);
+void close_modals(void);
+void focus_settings(void);
 
 static inline const char *tab_shortcut(guint key,GdkModifierType mods) {
     if (!(mods&GDK_CONTROL_MASK) || (mods&(GDK_ALT_MASK|GDK_SUPER_MASK))) return NULL;
@@ -80,6 +99,7 @@ void request_close(Document *d);
 void save_doc(Document *d, gboolean close_after);
 void choose_file(gboolean directory);
 void open_path(const char *path);
+void open_selected(const char *path);
 void load_config(void);
 void save_config(void);
 void schedule_config(void);

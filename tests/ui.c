@@ -208,6 +208,102 @@ static void check_files(const char *dir) {
     watch_directory();
 }
 
+static void escape(void) {
+    g_autoptr(GListModel) controllers=gtk_widget_observe_controllers(e.window);
+    for (guint i=0;i<g_list_model_get_n_items(controllers);i++) {
+        g_autoptr(GtkEventController) controller=g_list_model_get_item(controllers,i);
+        if (!GTK_IS_EVENT_CONTROLLER_KEY(controller) ||
+            gtk_event_controller_get_propagation_phase(controller)!=GTK_PHASE_CAPTURE) continue;
+        gboolean handled=FALSE;
+        g_signal_emit_by_name(controller,"key-pressed",GDK_KEY_Escape,0,0,&handled);
+        if (handled) return;
+    }
+    assert(FALSE);
+}
+
+static void check_modals(const char *dir) {
+    assert(!e.service_tabs);
+    Document *doc=e.current;
+    command("files");
+    GtkWidget *modal=e.modal;
+    assert(modal && current_view()==FILES && !e.files_tab && !gtk_widget_get_sensitive(e.body));
+    assert(gtk_widget_is_sensitive(e.file_list));
+    command("settings");
+    command("settings");
+    assert(gtk_widget_is_sensitive(e.shades));
+    assert(gtk_widget_is_ancestor(gtk_window_get_focus(GTK_WINDOW(e.window)),e.preferences));
+    assert(e.depth==2 && !e.settings_tab && current_view()==SETTINGS);
+    assert(gtk_widget_get_margin_top(e.preferences)==16);
+    assert(gtk_widget_get_margin_bottom(e.preferences)==16);
+    command("new");
+    command("next");
+    command("find");
+    assert(e.docs->len==1 && !gtk_widget_get_visible(e.find));
+    drain_events(150);
+    GtkWidget *frame=gtk_widget_get_parent(e.pages);
+    assert(gtk_widget_get_allocated_width(frame)==560 && gtk_widget_get_allocated_height(frame)==480);
+    settings_key(GDK_KEY_Up,0);
+    drain_events(220);
+    GtkWidget *keys=gtk_window_get_focus(GTK_WINDOW(e.window));
+    GtkAdjustment *v=gtk_scrolled_window_get_vadjustment(GTK_SCROLLED_WINDOW(e.preferences));
+    double scroll=gtk_adjustment_get_value(v);
+    assert(scroll>0);
+    settings_key(GDK_KEY_Return,0);
+    drain_events(300);
+    assert(e.depth==3 && current_view()==KEYS && e.modal==modal);
+    escape();
+    assert(current_view()==SETTINGS);
+    assert(gtk_window_get_focus(GTK_WINDOW(e.window))==keys);
+    assert(gtk_adjustment_get_value(v)==scroll);
+    g_signal_emit_by_name(e.modal_close,"clicked");
+    assert(current_view()==FILES && e.depth==1);
+    assert(files_key(GDK_KEY_n,GDK_CONTROL_MASK));
+    assert(e.veil && !gtk_widget_get_sensitive(modal));
+    escape();
+    assert(!e.veil && gtk_widget_get_sensitive(modal) && !gtk_widget_get_sensitive(e.body));
+    command("settings");
+    command("files");
+    assert(e.depth==1 && current_view()==FILES);
+    escape();
+    assert(!e.modal && gtk_widget_get_sensitive(e.body) && e.current==doc);
+    assert(gtk_window_get_focus(GTK_WINDOW(e.window))==doc->view);
+
+    g_autofree char *bad=g_build_filename(dir,"bad.txt",NULL);
+    assert(g_file_set_contents(bad,"\xff",1,NULL));
+    command("files");
+    files_key(GDK_KEY_Return,0);
+    drain_events(150);
+    assert(e.veil && current_view()==FILES);
+    escape();
+    assert(remove(bad)==0);
+    files_key(GDK_KEY_n,GDK_CONTROL_MASK);
+    enter_name("created");
+    drain_events(180);
+    assert(!e.modal && e.current!=doc && !strcmp(e.current->name,"created.txt"));
+    command("files");
+    files_key(GDK_KEY_Return,0);
+    assert(!e.modal);
+    assert(remove(e.current->path)==0);
+    command("close");
+    assert(e.current==doc);
+
+    command("files");
+    command("settings");
+    settings_key(GDK_KEY_Up,0);
+    settings_key(GDK_KEY_Up,0);
+    settings_key(GDK_KEY_Right,0);
+    assert(e.service_tabs && e.settings_tab && !e.files_tab && !e.modal);
+    assert(gtk_widget_is_sensitive(e.shades));
+    settings_key(GDK_KEY_Left,0);
+    assert(!e.service_tabs && !e.settings_tab && e.depth==1 && current_view()==SETTINGS);
+    settings_key(GDK_KEY_Right,0);
+    assert(e.service_tabs && e.settings_tab && !e.modal);
+    command("close");
+    g_autoptr(GKeyFile) config=g_key_file_new();
+    assert(g_key_file_load_from_file(config,e.config,G_KEY_FILE_NONE,NULL));
+    assert(g_key_file_get_boolean(config,"Editor","ServiceTabs",NULL));
+}
+
 int main(int argc,char **argv) {
     if (argc==2 && !strcmp(argv[1],"--commands")) return check_commands();
     char *dir=g_dir_make_tmp("wrrite-ui-XXXXXX",NULL);
@@ -230,6 +326,7 @@ int main(int argc,char **argv) {
     e.directory=g_strdup(dir);
     gtk_window_present(GTK_WINDOW(e.window));
     assert(!gtk_window_get_decorated(GTK_WINDOW(e.window)));
+    check_modals(dir);
     Document *first=e.current;
     command("new");
     Document *last=e.current;

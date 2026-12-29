@@ -23,7 +23,7 @@ static void respond(int response) {
     if (entry) g_object_ref(entry);
     gtk_overlay_remove_overlay(GTK_OVERLAY(e.overlay),e.veil);
     e.veil=NULL;
-    gtk_widget_set_sensitive(e.body,TRUE);
+    gtk_widget_set_sensitive(interactive_layer(),TRUE);
     if (reply) reply(response,data);
     if (entry) g_object_unref(entry);
     if (!e.veil && card.errors && card.errors->len) {
@@ -31,8 +31,11 @@ static void respond(int response) {
         error_message(error);
         g_free(error);
     }
-    if (!e.veil && e.active==FILES) focus_files();
-    else if (!e.veil && e.current)
+    if (e.veil) return;
+    if (current_view()==FILES) focus_files();
+    else if (current_view()==KEYS) gtk_widget_grab_focus(e.modal_close);
+    else if (current_view()==SETTINGS && e.modal) focus_settings();
+    else if (e.current)
         gtk_widget_grab_focus(e.active==SETTINGS ? e.gear : e.current->view);
 }
 
@@ -111,7 +114,7 @@ void dialog(const char *title,const char *description,const char *action,
     if (kind==DIALOG_DISCARD) action_button(bar,"Discard",GTK_RESPONSE_REJECT);
     if (action) action_button(bar,"Cancel",GTK_RESPONSE_CANCEL);
     action_button(bar,action ? action : "OK",GTK_RESPONSE_ACCEPT);
-    gtk_widget_set_sensitive(e.body,FALSE);
+    gtk_widget_set_sensitive(interactive_layer(),FALSE);
     gtk_overlay_add_overlay(GTK_OVERLAY(e.overlay),e.veil);
     GtkWidget *focus=kind==DIALOG_TRASH ? gtk_widget_get_first_child(bar)
                                              : gtk_widget_get_last_child(bar);
@@ -134,32 +137,55 @@ Document *lookup(const char *path) {
     return NULL;
 }
 
+typedef struct {
+    char *path;
+    GtkWidget *origin;
+} OpenRequest;
+
 static void loaded(GObject *source,GAsyncResult *result,void *data) {
-    char *path = data, *text = NULL, *etag = NULL;
+    OpenRequest *request=data;
+    char *path=request->path, *text=NULL, *etag=NULL;
     GError *err = NULL;
     gsize len;
     if (!g_file_load_contents_finish(G_FILE(source),result,&text,&len,&etag,&err)) {
         error_message(err->message);
         g_error_free(err);
-    } else if (lookup(path)) select_doc(lookup(path));
-    else if (!g_utf8_validate(text,len,NULL)) error_message("Only UTF-8 text files are supported.");
-    else {
-        add_doc(path,NULL,text,etag);
-        etag = NULL;
+    } else {
+        Document *existing=lookup(path);
+        if (!existing && !g_utf8_validate(text,len,NULL))
+            error_message("Only UTF-8 text files are supported.");
+        else {
+            if (request->origin && request->origin==e.modal && current_view()==FILES)
+                close_modals();
+            if (existing) select_doc(existing);
+            else add_doc(path,NULL,text,g_steal_pointer(&etag));
+        }
     }
+    g_clear_object(&request->origin);
+    g_free(request);
     g_free(etag); g_free(text); g_free(path);
     g_application_release(G_APPLICATION(e.app));
 }
 
-void open_path(const char *path) {
+static void open_file(const char *path,GtkWidget *origin) {
     if (!path) { error_message("Select a local file."); return; }
     Document *d = lookup(path);
-    if (d) { select_doc(d); return; }
+    if (d) {
+        if (origin) close_modals();
+        select_doc(d);
+        return;
+    }
+    OpenRequest *request=g_new0(OpenRequest,1);
+    request->path=g_strdup(path);
+    if (origin) request->origin=g_object_ref(origin);
     GFile *f = g_file_new_for_path(path);
     g_application_hold(G_APPLICATION(e.app));
-    g_file_load_contents_async(f,NULL,loaded,g_strdup(path));
+    g_file_load_contents_async(f,NULL,loaded,request);
     g_object_unref(f);
 }
+
+void open_path(const char *path) { open_file(path,NULL); }
+void open_selected(const char *path) { open_file(path,e.modal); }
 
 typedef struct {
     Document *doc;

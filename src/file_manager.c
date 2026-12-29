@@ -11,7 +11,7 @@ static const char *row_path(GtkListBoxRow *row) {
 }
 
 void focus_files(void) {
-    if (e.active!=FILES || e.veil) return;
+    if (current_view()!=FILES || e.veil) return;
     GtkListBoxRow *row=selected();
     gtk_widget_grab_focus(row ? GTK_WIDGET(row) : e.file_list);
 }
@@ -29,7 +29,7 @@ static gint compare_names(gconstpointer a,gconstpointer b) {
 }
 
 static void refresh(const char *prefer) {
-    if (!e.files_tab) return;
+    if (!e.files_tab && !modal_contains(FILES)) return;
     GtkListBox *list=GTK_LIST_BOX(e.file_list);
     GtkListBoxRow *old=selected();
     int index=old ? gtk_list_box_row_get_index(old) : 0;
@@ -123,7 +123,7 @@ static gboolean reconcile(void *unused) {
         if (!info && g_error_matches(error,G_IO_ERROR,G_IO_ERROR_NOT_FOUND)) {
             Document *d=lookup(change->from);
             if (change->to && !lookup(change->to) && g_file_test(change->to,G_FILE_TEST_IS_REGULAR)) {
-                if (e.files_tab && !g_strcmp0(change->from,row_path(selected()))) {
+                if ((e.files_tab || modal_contains(FILES)) && !g_strcmp0(change->from,row_path(selected()))) {
                     g_free(prefer);
                     prefer=g_strdup(change->to);
                 }
@@ -232,7 +232,7 @@ static void complete(int response,void *data) {
             error_message(error->message);
             return;
         }
-        open_path(path);
+        open_selected(path);
     } else if (op==DUPLICATE) {
         if (!g_file_copy(src,dest,G_FILE_COPY_NOFOLLOW_SYMLINKS,NULL,NULL,NULL,&error)) {
             error_message(error->message);
@@ -262,7 +262,7 @@ static char *duplicate_name(const char *name) {
 }
 
 static void run(Operation op) {
-    if (e.veil || e.active!=FILES) return;
+    if (e.veil || current_view()!=FILES) return;
     if (op==REFRESH) {
         if (e.monitor) refresh(NULL);
         else watch_directory();
@@ -276,7 +276,7 @@ static void run(Operation op) {
         error_message("The selected file is no longer available.");
         return;
     }
-    if (op==OPEN) { open_path(path); return; }
+    if (op==OPEN) { open_selected(path); return; }
     if (op==COPY) { copy_file(path); return; }
     Request *request=g_new0(Request,1);
     request->op=op;
@@ -316,7 +316,7 @@ static const struct { Operation op; guint key; GdkModifierType mods; const char 
 };
 
 gboolean files_key(guint key,GdkModifierType mods) {
-    if (e.active!=FILES || e.veil || gtk_widget_get_visible(e.file_menu)) return FALSE;
+    if (current_view()!=FILES || e.veil || gtk_widget_get_visible(e.file_menu)) return FALSE;
     mods&=gtk_accelerator_get_default_mod_mask();
     if (key==GDK_KEY_KP_Enter) key=GDK_KEY_Return;
     for (guint i=0;i<G_N_ELEMENTS(actions);i++) {
@@ -372,9 +372,11 @@ static GtkWidget *caption(GtkWidget *box,const char *text) {
 
 static void build_files(void) {
     GtkWidget *box=gtk_box_new(GTK_ORIENTATION_VERTICAL,10);
+    e.files_box=box;
     e.files_host=page_host(box);
     gtk_widget_add_css_class(box,"page");
-    gtk_widget_add_css_class(caption(box,"Files"),"heading");
+    e.page_titles[FILES]=caption(box,"Files");
+    gtk_widget_add_css_class(e.page_titles[FILES],"heading");
     e.directory_label=caption(box,"");
     gtk_widget_add_css_class(e.directory_label,"directory");
     e.file_status=caption(box,"");
@@ -421,6 +423,12 @@ static gboolean scroll_files(void *data) {
 
 void show_files(void) {
     if (!e.files_host) build_files();
+    if (!e.service_tabs) {
+        gboolean fresh=!modal_contains(FILES);
+        show_modal(FILES);
+        if (fresh) refresh(e.current->path);
+        return;
+    }
     if (!e.files_tab) {
         e.files_tab=make_tab(gtk_label_new("Files"),FALSE,G_CALLBACK(activate_tab),G_CALLBACK(close_tab),NULL);
         if (e.settings_tab) gtk_box_reorder_child_after(GTK_BOX(e.tabs),e.settings_tab,e.files_tab);

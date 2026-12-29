@@ -83,7 +83,7 @@ Press **Ctrl+E** or click the folder beside Settings to open **Files**.
 It shows regular, non-hidden files in **Settings → Save directory**. Double-click
 a file or press **Enter** to open it. Right-click a row for file actions.
 
-**Ctrl+N** creates a file on disk. **Ctrl+T** still starts an unsaved draft.
+**Ctrl+N** creates a file on disk. From the editor, **Ctrl+T** starts an unsaved draft.
 **Ctrl+D** duplicates the saved contents of a file and suggests a name such
 as `notes-copy.txt`, then `notes-copy-2.txt`. **Ctrl+C** copies the selected
 file for pasting into a desktop file manager.
@@ -104,7 +104,13 @@ to move between them.
 
 ### Adjust the workspace
 
-Press **Ctrl+,** to open Settings beside your documents. Use **↑** and **↓**
+Press **Ctrl+,** to open Settings. By default, Settings, Files and Keyboard
+Shortcuts open over the editor. Press **Esc** or click **×** to close the
+top window and return to the previous one. To open Settings and Files as
+tabs, choose **Settings → Interface → Service windows → Tabs**. The change
+takes effect immediately and is saved for future launches.
+
+Use **↑** and **↓**
 to select a row, then **←** and **→** to change its value. Hold **Shift**
 for larger steps. You can see the background change while you adjust opacity,
 and each theme remembers its own shade.
@@ -126,7 +132,7 @@ and each theme remembers its own shade.
 | `Ctrl+F` | Find text |
 | `Enter` / `Shift+Enter` | Go to the next / previous search result |
 | `Ctrl+,` | Open Settings |
-| `Esc` | Close search, cancel a dialog or return from Keyboard Shortcuts |
+| `Esc` | Close the top modal window, search or dialog, or go back from Keyboard Shortcuts |
 | `Ctrl+W` | Close the current tab |
 | `Ctrl+Q` | Quit and keep the session |
 

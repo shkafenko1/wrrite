@@ -50,6 +50,7 @@ void load_config(void) {
     e.opacity = setting(k,"Opacity",20,100,100);
     e.shade = setting(k,"Shade",0,4,0);
     e.dark_shade = setting(k,"DarkShade",0,4,1);
+    e.service_tabs = g_key_file_get_boolean(k,"Editor","ServiceTabs",NULL);
     e.dark = g_key_file_get_boolean(k,"Editor","Dark",NULL);
     e.font = g_key_file_get_string(k,"Editor","Font",NULL);
     if (!e.font) e.font = g_strdup("Ubuntu Mono");
@@ -83,6 +84,7 @@ void save_config(void) {
     g_key_file_set_integer(k,"Editor","Opacity",e.opacity);
     g_key_file_set_integer(k,"Editor","Shade",e.shade);
     g_key_file_set_integer(k,"Editor","DarkShade",e.dark_shade);
+    g_key_file_set_boolean(k,"Editor","ServiceTabs",e.service_tabs);
     g_key_file_set_boolean(k,"Editor","Dark",e.dark);
     g_key_file_set_string(k,"Editor","Font",e.font);
     if (e.directory) g_key_file_set_string(k,"Editor","Directory",e.directory);

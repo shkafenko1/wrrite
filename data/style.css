@@ -69,3 +69,21 @@ window.wrrite { background: transparent; }
 .wrrite .files row:hover { background: alpha(@ink,0.06); }
 .wrrite .files row:selected { background: alpha(@accent,0.12); color: @ink; box-shadow: inset 2px 0 @accent; }
 .wrrite .directory { color: @accent; padding-bottom: 5px; border-bottom: 1px solid alpha(@ink,0.14); }
+
+.wrrite .service-overlay { background: rgba(0,0,0,0.17); }
+.wrrite .service.preferences {
+  background: @paper; color: @ink; border-radius: 0;
+  border: 1px solid alpha(@ink,0.18);
+  box-shadow: 0 0 22px rgba(0,0,0,0.32);
+}
+.wrrite .service-header {
+  padding: 8px 10px 8px 16px;
+  border-bottom: 1px solid alpha(@ink,0.14);
+}
+.wrrite .service-header button { color: @ink; min-width: 32px; min-height: 32px; padding: 0; }
+.wrrite .service-header button:hover { background: alpha(@ink,0.08); }
+.wrrite .service .page { padding: 10px 16px 16px; }
+.wrrite .service .settings-page { padding: 0 16px; }
+.wrrite .service .settings-page > .section:first-child { margin-top: 0; }
+.wrrite .service-mode { padding: 4px 8px; min-width: 0; color: @ink; background: @paper; }
+.wrrite .service-mode:checked { background: alpha(@accent,0.14); border-color: @accent; }
